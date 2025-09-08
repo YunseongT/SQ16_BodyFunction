@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>우리 몸의 구조와 기능 탐험 게임 (심화 학습편)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            touch-action: manipulation;
+        }
+        .game-bg {
+            background: linear-gradient(to bottom, #A78BFA, #FBCFE8); /* 보라색에서 분홍색으로 */
+            transition: background 1s ease;
+        }
+        .game-card, .form-card, .results-card {
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            background-color: rgba(255, 255, 255, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .option-btn { transition: all 0.3s ease; }
+        .option-btn:hover { transform: translateY(-3px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        .option-btn.correct { background-color: #2ecc71; color: white; transform: scale(1.05); }
+        .option-btn.incorrect { background-color: #e74c3c; color: white; }
+        .option-btn:disabled { opacity: 0.7; cursor: not-allowed; }
+        .achievement-badge {
+            display: inline-block;
+            padding: 0.5rem 1rem;
+            border-radius: 9999px;
+            font-weight: 700;
+            color: white;
+            transition: all 0.3s ease;
+        }
+        .badge-earned { background-color: #f39c12; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .badge-not-earned { background-color: #bdc3c7; }
+        #tip-modal {
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+    </style>
+</head>
+<body class="game-bg">
+
+    <!-- 시작 화면 -->
+    <div id="start-screen" class="min-h-screen w-full flex items-center justify-center p-4">
+        <div class="form-card w-full max-w-md rounded-2xl p-8 shadow-lg text-center">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">우리 몸의 구조와 기능 탐험</h1>
+            <p class="text-gray-600 mb-6">성취기준을 확인하며 우리 몸의 신비를 배워보세요!</p>
+            <button id="start-game-btn" class="w-full bg-violet-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-violet-700 transition-transform duration-200 hover:scale-105">
+                탐험 시작하기
+            </button>
+        </div>
+    </div>
+
+    <!-- 게임 화면 -->
+    <div id="game-screen" class="hidden min-h-screen w-full flex items-center justify-center p-4 relative">
+        <div class="game-card w-full max-w-3xl rounded-2xl p-6 md:p-8 shadow-lg text-center">
+            <div class="flex justify-between items-center mb-4">
+                <div class="flex gap-3">
+                    <span class="text-3xl cursor-pointer" onclick="showBodyInfo('movement')">🦴</span>
+                    <span class="text-3xl cursor-pointer" onclick="showBodyInfo('organs')">❤️</span>
+                    <span class="text-3xl cursor-pointer" onclick="showBodyInfo('senses')">👀</span>
+                    <span class="text-3xl cursor-pointer" onclick="showBodyInfo('exercise')">🏃</span>
+                </div>
+                <div id="progress" class="font-bold text-gray-700"></div>
+                <div id="main-icon" class="text-5xl cursor-pointer transition-transform duration-300 hover:scale-110" onclick="showTip()">🧍</div>
+            </div>
+            
+            <p id="achievement-standard" class="text-sm font-bold text-violet-600 mb-2"></p>
+            <h2 id="question" class="text-xl md:text-2xl font-bold text-gray-800 mb-6 min-h-[6rem] flex items-center justify-center"></h2>
+            <div id="options-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            <p id="explanation" class="mt-4 text-gray-700 bg-violet-100 p-3 rounded-lg min-h-[5rem] flex items-center justify-center"></p>
+            <button id="next-btn" class="hidden mt-6 w-full bg-violet-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-violet-700">다음 문제</button>
+        </div>
+        <!-- 팁 모달 -->
+        <div id="tip-modal" class="hidden absolute top-0 left-0 w-full h-full bg-black bg-opacity-50 flex items-center justify-center p-4 opacity-0 -translate-y-4">
+            <div class="bg-white p-6 rounded-lg shadow-xl max-w-md text-center">
+                <h3 class="text-xl font-bold mb-2">핵심 팁! 💡</h3>
+                <p id="tip-content"></p>
+                <button onclick="closeTip()" class="mt-4 bg-gray-300 px-4 py-2 rounded-lg">닫기</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 결과 화면 -->
+    <div id="results-screen" class="hidden min-h-screen w-full flex items-center justify-center p-4">
+        <div class="results-card w-full max-w-2xl rounded-2xl p-8 shadow-lg text-center">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">탐험 결과 보고서</h1>
+            <div id="achievements-container" class="space-y-4 my-6"></div>
+            <p id="result-message" class="font-bold text-xl my-4"></p>
+            <button id="restart-btn" class="w-full bg-violet-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-violet-700">처음부터 다시하기</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 질문 데이터베이스 (성취기준별 구성) ---
+        const allQuestions = [
+            // [6과16-01] 뼈와 근육 (3문제)
+            { standard: "6-16-01", question: "우리 몸의 형태를 유지하고 뇌나 심장과 같은 중요한 내부 기관을 보호하는 것은 무엇일까요?", options: ["뼈", "근육", "피부", "신경"], answer: 0, explanation: "뼈는 우리 몸의 기둥처럼 뼈대를 이루어 몸의 형태를 유지하고, 단단한 구조로 중요한 내부 기관들을 안전하게 보호합니다." },
+            { standard: "6-16-01", question: "팔을 구부릴 때, 팔 안쪽 근육과 바깥쪽 근육은 어떻게 변하나요?", options: ["안쪽 수축, 바깥쪽 이완", "안쪽 이완, 바깥쪽 수축", "둘 다 수축", "둘 다 이완"], answer: 0, explanation: "근육은 수축(짧아짐)하거나 이완(길어짐)하며 뼈를 움직입니다. 팔을 구부릴 땐 안쪽 근육이 수축하고 바깥쪽 근육은 이완합니다." },
+            { standard: "6-16-01", question: "뼈와 뼈를 연결하여 우리가 몸을 자유롭게 구부리거나 펼 수 있게 해주는 부분은 무엇일까요?", options: ["근육", "인대", "관절", "신경"], answer: 2, explanation: "관절은 뼈와 뼈가 만나는 부분으로, 부드럽게 움직일 수 있게 하여 다양한 동작을 가능하게 합니다." },
+
+            // [6과16-02] 소화, 순환, 호흡, 배설 기관 (4문제)
+            { standard: "6-16-02", question: "음식물이 입으로 들어와 소화되는 순서로 옳은 것은 무엇인가요?", options: ["위→식도→작은창자→큰창자", "식도→위→큰창자→작은창자", "식도→위→작은창자→큰창자", "위→작은창자→식도→큰창자"], answer: 2, explanation: "음식물은 입→식도→위→작은창자→큰창자를 거치면서 소화되고 흡수됩니다." },
+            { standard: "6-16-02", question: "우리 몸의 혈액을 온몸으로 순환시키는 펌프 역할을 하는 기관은 무엇인가요?", options: ["폐", "간", "심장", "위"], answer: 2, explanation: "심장은 규칙적인 펌프질을 통해 산소와 영양소가 담긴 혈액을 온몸 구석구석으로 보내는 우리 몸의 엔진입니다." },
+            { standard: "6-16-02", question: "숨을 쉴 때 우리 몸에 필요한 산소를 받아들이고 이산화탄소를 내보내는 기관은 어디인가요?", options: ["콩팥", "폐", "심장", "간"], answer: 1, explanation: "폐는 호흡을 통해 공기 중의 산소를 혈액으로 보내고, 혈액 속의 이산화탄소를 몸 밖으로 내보내는 가스 교환을 담당합니다." },
+            { standard: "6-16-02", question: "혈액 속의 노폐물을 걸러내어 오줌을 만드는 배설 기관은 무엇인가요?", options: ["방광", "콩팥(신장)", "쓸개", "이자"], answer: 1, explanation: "콩팥(신장)은 우리 몸의 정수기처럼 혈액 속 노폐물을 깨끗하게 걸러내 오줌의 형태로 몸 밖으로 내보냅니다." },
+
+            // [6과16-03] 감각 기관 (4문제)
+            { standard: "6-16-03", question: "눈으로 들어온 빛의 정보(자극)가 최종적으로 전달되어 '보인다'고 느끼게 하는 곳은 어디인가요?", options: ["망막", "수정체", "뇌", "동공"], answer: 2, explanation: "눈, 코, 귀 등의 감각 기관이 받아들인 자극은 모두 신경을 통해 뇌로 전달되어야 비로소 우리가 느끼고 인식할 수 있습니다." },
+            { standard: "6-16-03", question: "코로 냄새를 맡고, 혀로 맛을 느끼는 것처럼 우리 몸의 여러 가지 자극을 받아들이는 기관을 무엇이라고 하나요?", options: ["소화 기관", "운동 기관", "감각 기관", "호흡 기관"], answer: 2, explanation: "감각 기관은 눈(시각), 귀(청각), 코(후각), 혀(미각), 피부(촉각) 등 주변 환경의 자극을 받아들이는 역할을 합니다." },
+            { standard: "6-16-03", question: "피부를 통해 느낄 수 있는 감각이 아닌 것은 무엇인가요?", options: ["짠맛", "차가움", "아픔", "부드러움"], answer: 0, explanation: "짠맛은 혀를 통해 느끼는 '미각'입니다. 피부는 차갑고 뜨거운 것, 압력, 통증 등을 느끼는 '촉각'을 담당합니다." },
+             { standard: "6-16-03", question: "귀를 통해 들어온 소리가 뇌까지 전달되는 과정에 포함되지 않는 것은 무엇인가요?", options: ["귓바퀴", "고막", "귓속뼈", "홍채"], answer: 3, explanation: "홍채는 눈의 일부로, 빛의 양을 조절합니다. 소리는 귓바퀴→고막→귓속뼈→달팽이관→청각 신경을 통해 뇌로 전달됩니다." },
+
+            // [6과16-04] 기관들의 상호작용 (3문제)
+            { standard: "6-16-04", question: "달리기와 같은 격렬한 운동을 할 때 우리 몸에 나타나는 변화로 옳지 않은 것은 무엇인가요?", options: ["심장 박동이 빨라진다", "숨을 더 빠르고 깊게 쉰다", "땀이 난다", "체온이 낮아진다"], answer: 3, explanation: "운동을 하면 근육에서 열이 발생하여 체온이 올라갑니다. 우리 몸은 땀을 흘려 체온을 다시 낮추려고 노력합니다." },
+            { standard: "6-16-04", question: "운동할 때 숨이 가빠지고 심장이 빨리 뛰는 이유는 무엇일까요?", options: ["더 많은 산소를 근육에 공급하기 위해", "몸을 식히기 위해", "소화를 빨리 시키기 위해", "피곤하다는 신호를 보내기 위해"], answer: 0, explanation: "근육이 활발하게 움직이려면 더 많은 에너지와 산소가 필요합니다. 그래서 폐는 숨을 빨리 쉬어 산소를 얻고, 심장은 혈액을 빨리 보내 산소를 운반합니다." },
+            { standard: "6-16-04", question: "운동할 때 여러 기관이 함께 작용하는 것을 보여주는 예시입니다. 빈칸에 들어갈 말로 알맞은 것은? \"근육이 운동하려면 에너지가 필요하고, ( )은(는) 산소를, ( )은(는) 영양소와 산소를 운반해준다.\"", options: ["위, 간", "심장, 폐", "뇌, 뼈", "폐, 심장"], answer: 3, explanation: "호흡 기관인 폐가 산소를 받아들이면, 순환 기관인 심장이 혈액을 통해 그 산소와 영양소를 근육으로 운반해줍니다." }
+        ];
+
+        // --- 2. 게임 상태 관리 변수 ---
+        let shuffledQuestions = [];
+        let currentQuestionIndex = 0;
+        const achievements = {
+            '6-16-01': { name: "뼈와 근육의 움직임", correct: 0, total: 3, badge: false },
+            '6-16-02': { name: "우리 몸속 기관 여행", correct: 0, total: 4, badge: false },
+            '6-16-03': { name: "세상을 느끼는 감각", correct: 0, total: 4, badge: false },
+            '6-16-04': { name: "기관들의 협동 작전", correct: 0, total: 3, badge: false },
+        };
+
+        // --- 3. HTML 요소 가져오기 ---
+        const startScreen = document.getElementById('start-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const resultsScreen = document.getElementById('results-screen');
+        const progressEl = document.getElementById('progress');
+        const standardEl = document.getElementById('achievement-standard');
+        const questionEl = document.getElementById('question');
+        const optionsContainer = document.getElementById('options-container');
+        const explanationEl = document.getElementById('explanation');
+        const nextBtn = document.getElementById('next-btn');
+
+        // --- 4. 게임 핵심 기능 함수 ---
+        
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function startGame() {
+            currentQuestionIndex = 0;
+            for (const key in achievements) {
+                achievements[key].correct = 0;
+                achievements[key].badge = false;
+            }
+            shuffledQuestions = shuffleArray([...allQuestions]);
+            startScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            loadQuestion();
+        }
+        
+        function loadQuestion() {
+            explanationEl.textContent = "";
+            explanationEl.classList.add('hidden');
+            nextBtn.classList.add('hidden');
+
+            const questionData = shuffledQuestions[currentQuestionIndex];
+            const standardKey = questionData.standard;
+
+            progressEl.textContent = `문제 ${currentQuestionIndex + 1} / ${shuffledQuestions.length}`;
+            standardEl.textContent = `[${achievements[standardKey].name}]`;
+            questionEl.textContent = questionData.question;
+
+            optionsContainer.innerHTML = '';
+            questionData.options.forEach((option, index) => {
+                const button = document.createElement('button');
+                button.textContent = option;
+                button.classList.add('option-btn', 'w-full', 'bg-white', 'text-gray-700', 'font-semibold', 'py-3', 'px-4', 'rounded-lg', 'shadow-md', 'border', 'border-gray-200');
+                button.onclick = () => handleOptionClick(index);
+                optionsContainer.appendChild(button);
+            });
+        }
+
+        function handleOptionClick(selectedIndex) {
+            const questionData = shuffledQuestions[currentQuestionIndex];
+            const isCorrect = (selectedIndex === questionData.answer);
+            
+            Array.from(optionsContainer.children).forEach((btn, index) => {
+                btn.disabled = true;
+                if (index === questionData.answer) {
+                    btn.classList.add('correct');
+                } else if (index === selectedIndex) {
+                    btn.classList.add('incorrect');
+                }
+            });
+
+            if (isCorrect) {
+                achievements[questionData.standard].correct++;
+            }
+            
+            explanationEl.textContent = "해설: " + questionData.explanation;
+            explanationEl.classList.remove('hidden');
+            nextBtn.classList.remove('hidden');
+
+            if (currentQuestionIndex >= shuffledQuestions.length - 1) {
+                nextBtn.textContent = '결과 확인하기';
+            }
+        }
+        
+        function nextQuestion() {
+            currentQuestionIndex++;
+            if (currentQuestionIndex < shuffledQuestions.length) {
+                loadQuestion();
+            } else {
+                showResults();
+            }
+        }
+        
+        function showResults() {
+            gameScreen.classList.add('hidden');
+            resultsScreen.classList.remove('hidden');
+            
+            const achievementsContainer = document.getElementById('achievements-container');
+            achievementsContainer.innerHTML = '';
+            let totalCorrect = 0;
+            
+            for (const key in achievements) {
+                const achievement = achievements[key];
+                const percentage = (achievement.correct / achievement.total) * 100;
+                totalCorrect += achievement.correct;
+                
+                if (percentage >= 70) {
+                    achievement.badge = true;
+                }
+
+                const resultEl = document.createElement('div');
+                resultEl.className = 'p-4 bg-gray-100 rounded-lg text-left';
+
+                let extraInfoHTML = '';
+                if (achievement.badge) {
+                    const compliments = ["우리 몸 박사님이네요!", "인체 탐험의 달인!", "완벽한 건강 전문가!"];
+                    const compliment = compliments[Math.floor(Math.random() * compliments.length)];
+                    extraInfoHTML = `<p class="text-sm text-green-600 mt-2 font-semibold">🌟 ${compliment}</p>`;
+                } else {
+                    extraInfoHTML = `<p class="text-sm text-violet-700 mt-2">💡 <strong>학습 팁:</strong> ${tips[key]}</p>`;
+                }
+
+                resultEl.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <p class="font-bold text-gray-800">${achievement.name}</p>
+                            <p class="text-sm text-gray-600">달성도: ${achievement.correct} / ${achievement.total} (${percentage.toFixed(0)}%)</p>
+                        </div>
+                        <span class="achievement-badge ${achievement.badge ? 'badge-earned' : 'badge-not-earned'}">
+                            ${achievement.badge ? '🏅 달성' : '미달성'}
+                        </span>
+                    </div>
+                    ${extraInfoHTML}
+                `;
+                achievementsContainer.appendChild(resultEl);
+            }
+            
+            const totalPercentage = (totalCorrect / allQuestions.length) * 100;
+            const resultMessage = document.getElementById('result-message');
+            if (totalPercentage >= 80) {
+                resultMessage.textContent = "훌륭해요! 당신은 최고의 인체 탐험가입니다! 🏆";
+                resultMessage.className = "font-bold text-xl my-4 text-green-600";
+            } else {
+                resultMessage.textContent = "조금 아쉽네요! 다시 도전해서 모든 배지를 모아보세요!";
+                resultMessage.className = "font-bold text-xl my-4 text-orange-500";
+            }
+        }
+        
+        async function saveResultToSheet() {
+            const SCRIPT_URL = ''; 
+            if (!SCRIPT_URL) return;
+
+            const totalScore = Object.values(achievements).reduce((sum, ach) => sum + ach.correct, 0);
+            const totalProblems = allQuestions.length;
+            const dataToSend = {
+                name: "익명",
+                totalScore,
+                totalProblems,
+                score_01: `${achievements['6-16-01'].correct}/${achievements['6-16-01'].total}`,
+                badge_01: achievements['6-16-01'].badge ? 'O' : 'X',
+                score_02: `${achievements['6-16-02'].correct}/${achievements['6-16-02'].total}`,
+                badge_02: achievements['6-16-02'].badge ? 'O' : 'X',
+                score_03: `${achievements['6-16-03'].correct}/${achievements['6-16-03'].total}`,
+                badge_03: achievements['6-16-03'].badge ? 'O' : 'X',
+                score_04: `${achievements['6-16-04'].correct}/${achievements['6-16-04'].total}`,
+                badge_04: achievements['6-16-04'].badge ? 'O' : 'X',
+            };
+            
+            try {
+                await fetch(SCRIPT_URL, {
+                    method: 'POST', mode: 'no-cors', body: JSON.stringify(dataToSend)
+                });
+            } catch (error) {
+                console.error("결과 저장 중 에러:", error);
+            }
+        }
+
+        // --- 5. 교육적 보조 기능 함수 ---
+        const tips = {
+            "6-16-01": "우리 몸은 뼈라는 뼈대와 근육이라는 엔진이 힘을 합쳐 움직여요! 하나가 수축하면 다른 하나는 이완해요.",
+            "6-16-02": "음식물, 산소, 노폐물이 우리 몸속에서 어떤 길을 따라 여행하는지 생각해 보세요.",
+            "6-16-03": "눈, 코, 귀, 혀, 피부가 느낀 정보는 모두 최종적으로 '뇌'라는 사령탑으로 모인답니다.",
+            "6-16-04": "운동할 때 우리 몸은 하나의 팀처럼 움직여요. 왜 심장이 뛰고 숨이 차는지 생각해보세요."
+        };
+        
+        function showTip() {
+            if (currentQuestionIndex >= shuffledQuestions.length) return;
+            const currentStandard = shuffledQuestions[currentQuestionIndex].standard;
+            document.getElementById('tip-content').textContent = tips[currentStandard];
+            const modal = document.getElementById('tip-modal');
+            modal.classList.remove('hidden');
+            setTimeout(() => modal.classList.remove('opacity-0', '-translate-y-4'), 10);
+        }
+
+        function closeTip() {
+            const modal = document.getElementById('tip-modal');
+            modal.classList.add('opacity-0', '-translate-y-4');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        }
+
+        function showBodyInfo(topic) {
+            const infos = {
+                movement: "🦴 뼈와 근육: 뼈는 우리 몸의 기둥, 근육은 움직이는 힘! 둘이 함께 일해야 움직일 수 있어요.",
+                organs: "❤️ 여러 기관: 음식물을 소화시키고(소화), 산소와 영양소를 운반하고(순환), 숨 쉬고(호흡), 노폐물을 내보내요(배설).",
+                senses: "👀 감각 기관: 눈, 귀, 코, 혀, 피부로 세상의 정보를 받아들여 뇌로 전달해요.",
+                exercise: "🏃 기관의 협동: 운동을 하면 근육, 심장, 폐, 뇌 등 우리 몸의 모든 기관이 함께 바쁘게 일한답니다!"
+            };
+            alert(infos[topic]);
+        }
+
+        // --- 6. 이벤트 리스너 연결 ---
+        document.getElementById('start-game-btn').addEventListener('click', startGame);
+        nextBtn.addEventListener('click', nextQuestion);
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            resultsScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            nextBtn.textContent = '다음 문제';
+        });
+
+    </script>
+</body>
+</html>
